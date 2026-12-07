@@ -4,94 +4,55 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **zkoppert--innersource-crawler/v1.0.4** was hardened automatically. 3 finding(s) were identified and resolved across 1 iteration(s).
+Action **zkoppert--innersource-crawler/v1.0.4** was hardened automatically. 2 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
 ### unpinned-uses (severity: high)
 
-Multiple workflow files and action.yml use mutable tag references instead of pinned full-length SHA commit hashes or SHA digests. This exposes the action to supply-chain attacks if the referenced tag is moved or the image is replaced.
-
-Failing references:
-- .github/workflows/codeql-analysis.yml: `actions/checkout@v4`, `github/codeql-action/init@v2`, `github/codeql-action/autobuild@v2`, `github/codeql-action/analyze@v2`
-- .github/workflows/docker-image.yml: `actions/checkout@v4`
-- .github/workflows/major-version-updater.yml: `actions/checkout@v4`
-- .github/workflows/python-package.yml: `actions/checkout@v4`, `actions/setup-python@v4`
-- .github/workflows/release-drafter.yml: `release-drafter/release-drafter@v5`
-- action.yml: `image: 'docker://ghcr.io/zkoppert/innersource-crawler:v1'` — mutable image tag instead of a SHA digest
+action.yml is a Docker action whose runs.image uses a mutable tag rather than a SHA digest: `image: 'docker://ghcr.io/zkoppert/innersource-crawler:v1'`. Pin it to a digest, e.g. ghcr.io/zkoppert/innersource-crawler@sha256:<digest> # v1.
 
 Locations:
 
-- `.github/workflows/codeql-analysis.yml:31`
-- `.github/workflows/codeql-analysis.yml:36`
-- `.github/workflows/codeql-analysis.yml:43`
-- `.github/workflows/codeql-analysis.yml:52`
-- `.github/workflows/docker-image.yml:13`
-- `.github/workflows/major-version-updater.yml:13`
-- `.github/workflows/python-package.yml:18`
-- `.github/workflows/python-package.yml:20`
-- `.github/workflows/release-drafter.yml:11`
 - `action.yml:7`
 
-### script-injection (severity: high)
+### prior-fix (severity: high)
 
-Sub-rule (a): The 'force update major tag' step in major-version-updater.yml directly interpolates `${{ steps.version.outputs.major }}` inside a `run:` shell command string. GitHub Actions performs YAML template substitution before the shell ever sees the value, so any special characters in the step output are interpreted by the shell. An attacker who can influence the tag name (e.g. via a crafted release tag) could inject arbitrary shell commands.
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed action.yml without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/action.yml b/action.yml
+index 1c8d300..a9e8acc 100644
+--- a/action.yml
++++ b/action.yml
+@@ -4,7 +4,7 @@ author: 'zkoppert'
+ description: 'A GitHub Action to create a list of InnerSource repos within an organization.'
+ runs:
+   using: 'docker'
+-  image: 'docker://ghcr.io/zkoppert/innersource-crawler:v1'
++  image: 'docker://ghcr.io/zkoppert/innersource-crawler:v1@sha256:b376b2592d4eac2e107cbebb6070776e98f6eb609d5c5cf20bf1547f99df41ac'
+ branding:
+   icon: 'check-square'
+   color: 'white'
 
-Offending lines:
-  `git tag v${{ steps.version.outputs.major }}`
-  `git push origin refs/tags/v${{ steps.version.outputs.major }} -f`
-
-Fix: move the value into an env var and double-quote it in the shell:
-```yaml
-env:
-  MAJOR: ${{ steps.version.outputs.major }}
-run: |
-  git tag "v${MAJOR}"
-  git push origin "refs/tags/v${MAJOR}" -f
 ```
 
 Locations:
 
-- `.github/workflows/major-version-updater.yml:27`
-
-### missing-permissions (severity: medium)
-
-None of the workflow files define a top-level `permissions:` key, and no individual job defines a `permissions:` key either. Without explicit permissions, workflows run with the default token permissions, which may be overly broad (e.g. write access to contents, packages, etc.). Each workflow should declare the minimal permissions required.
-
-Affected files:
-- .github/workflows/codeql-analysis.yml
-- .github/workflows/docker-image.yml
-- .github/workflows/major-version-updater.yml
-- .github/workflows/python-package.yml
-- .github/workflows/release-drafter.yml
-
-Locations:
-
-- `.github/workflows/codeql-analysis.yml:1`
-- `.github/workflows/docker-image.yml:1`
-- `.github/workflows/major-version-updater.yml:1`
-- `.github/workflows/python-package.yml:1`
-- `.github/workflows/release-drafter.yml:1`
+- `action.yml`
 
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** unpinned-uses, script-injection, missing-permissions
+**Fixes applied:** unpinned-uses, prior-fix
 
 **Notes:**
 
-Fixed all three findings:
-
-1. **unpinned-uses**: Pinned all action references to full commit SHAs with tag comments for readability. Pinned the docker image in action.yml to its SHA digest while preserving the docker:// scheme and :v1 tag inline.
-
-2. **script-injection**: In major-version-updater.yml, moved `${{ steps.version.outputs.major }}` out of the `run:` shell string into an `env:` block as `MAJOR`, then referenced it as `"v${MAJOR}"` in the shell script.
-
-3. **missing-permissions**: Added minimal `permissions:` blocks at the top level of all 5 workflow files: codeql-analysis.yml (actions:read, contents:read, security-events:write), docker-image.yml (contents:read), major-version-updater.yml (contents:write for tag pushing), python-package.yml (contents:read), release-drafter.yml (contents:write, pull-requests:read).
+Pinned runs.image to docker://ghcr.io/zkoppert/innersource-crawler:v1@sha256:b376b2592d4eac2e107cbebb6070776e98f6eb609d5c5cf20bf1547f99df41ac (digest resolved via registry, matches prior harden), keeping docker:// scheme and tag inline.
 
